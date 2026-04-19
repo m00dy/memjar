@@ -6,6 +6,8 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 
+use super::web_search::{search_duckduckgo, fetch_url};
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct OllamaStatus {
     pub available: bool,
@@ -27,17 +29,46 @@ struct OllamaChatRequest {
     model: String,
     messages: Vec<OllamaChatMsg>,
     stream: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tools: Option<Vec<OllamaTool>>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 struct OllamaChatMsg {
     role: String,
     content: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_calls: Option<Vec<OllamaToolCall>>,
 }
 
 #[derive(Debug, Deserialize)]
 struct OllamaChatResponse {
     message: Option<OllamaChatMsg>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+struct OllamaTool {
+    #[serde(rename = "type")]
+    tool_type: String,
+    function: OllamaFunction,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+struct OllamaFunction {
+    name: String,
+    description: String,
+    parameters: serde_json::Value,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+struct OllamaToolCall {
+    function: OllamaFunctionCall,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+struct OllamaFunctionCall {
+    name: String,
+    arguments: serde_json::Value,
 }
 
 const OLLAMA_BASE: &str = "http://127.0.0.1:11434";
@@ -128,11 +159,9 @@ pub async fn chat_send_message(
     let now = chrono::Utc::now().to_rfc3339();
     let model_name = model.unwrap_or_else(|| "llama3.2".to_string());
 
-    // ── Phase 1: DB reads/writes (lock held briefly) ──
     let (cid, ollama_messages, context_msgs) = {
         let conn = db.conn.lock().map_err(|e| format!("Lock error: {}", e))?;
 
-        // Create or get chat
         let cid = match chat_id {
             Some(id) => id,
             None => {
@@ -151,7 +180,6 @@ pub async fn chat_send_message(
             }
         };
 
-        // Save user message
         let user_msg = ChatMessage {
             id: Uuid::new_v4().to_string(),
             chat_id: cid.clone(),
@@ -162,20 +190,20 @@ pub async fn chat_send_message(
         };
         schema::add_chat_message(&conn, &user_msg)?;
 
-        // Build message history from DB
         let history = schema::get_chat_messages(&conn, &cid)?;
         let ollama_messages: Vec<OllamaChatMsg> = history
             .iter()
             .map(|m| OllamaChatMsg {
                 role: m.role.clone(),
                 content: m.content.clone(),
+                tool_calls: None,
             })
             .collect();
 
-        // Build context
         let mut context_msgs = vec![OllamaChatMsg {
             role: "system".to_string(),
-            content: "You are a helpful AI assistant integrated into Memjar, a local-first note and task manager. Be concise, helpful, and respect the user's data privacy. All data stays local.".to_string(),
+            content: "You are a helpful AI assistant integrated into Memjar. Be concise. You have a web search tool. If the user asks for current events or info you don't know, use the search tool.".to_string(),
+            tool_calls: None,
         }];
 
         if let Some(ref note_id) = context_note_id {
@@ -186,19 +214,18 @@ pub async fn chat_send_message(
                     let truncated: String = content.chars().take(4000).collect();
                     context_msgs.push(OllamaChatMsg {
                         role: "system".to_string(),
-                        content: format!("The user is working on a note titled '{}'. Here is the note content:\n\n{}", note.title, truncated),
+                        content: format!("Note content:\n\n{}", truncated),
+                        tool_calls: None,
                     });
                 }
             }
         }
 
         (cid, ollama_messages, context_msgs)
-    }; // conn dropped here — lock released before HTTP request
+    };
 
-    // ── Phase 2: HTTP request to Ollama (no DB lock held) ──
-    let assistant_content = call_ollama(&model_name, context_msgs, ollama_messages).await?;
+    let assistant_content = call_ollama_with_tools(&model_name, context_msgs, ollama_messages).await?;
 
-    // ── Phase 3: Save assistant message (lock held briefly) ──
     let assistant_msg = ChatMessage {
         id: Uuid::new_v4().to_string(),
         chat_id: cid.clone(),
@@ -211,15 +238,14 @@ pub async fn chat_send_message(
     {
         let conn = db.conn.lock().map_err(|e| format!("Lock error: {}", e))?;
         schema::add_chat_message(&conn, &assistant_msg)?;
-    } // conn dropped — lock released
+    }
 
-    // Emit event to notify frontend
     let _ = app.emit("chat-response", &assistant_msg);
 
     Ok(assistant_msg)
 }
 
-async fn call_ollama(
+async fn call_ollama_with_tools(
     model: &str,
     system_msgs: Vec<OllamaChatMsg>,
     history_msgs: Vec<OllamaChatMsg>,
@@ -227,45 +253,109 @@ async fn call_ollama(
     let mut all_messages = system_msgs;
     all_messages.extend(history_msgs);
 
-    let request_body = OllamaChatRequest {
-        model: model.to_string(),
-        messages: all_messages,
-        stream: false,
-    };
+    let tools = vec![
+        OllamaTool {
+            tool_type: "function".to_string(),
+            function: OllamaFunction {
+                name: "web_search".to_string(),
+                description: "Search the web for information using DuckDuckGo. Returns the extracted text of the search results.".to_string(),
+                parameters: serde_json::json!({
+                    "type": "object",
+                    "properties": {
+                        "query": {
+                            "type": "string",
+                            "description": "The search query to search for"
+                        }
+                    },
+                    "required": ["query"]
+                }),
+            },
+        },
+        OllamaTool {
+            tool_type: "function".to_string(),
+            function: OllamaFunction {
+                name: "fetch_url".to_string(),
+                description: "Fetch the content of a specific URL. Returns the extracted text.".to_string(),
+                parameters: serde_json::json!({
+                    "type": "object",
+                    "properties": {
+                        "url": {
+                            "type": "string",
+                            "description": "The URL to fetch"
+                        }
+                    },
+                    "required": ["url"]
+                }),
+            },
+        },
+    ];
 
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120))
-        .build()
-        .map_err(|e| format!("HTTP client error: {}", e))?;
+    loop {
+        let request_body = OllamaChatRequest {
+            model: model.to_string(),
+            messages: all_messages.clone(),
+            stream: false,
+            tools: Some(tools.clone()),
+        };
 
-    let response = client
-        .post(&format!("{}/api/chat", OLLAMA_BASE))
-        .json(&request_body)
-        .send()
-        .await
-        .map_err(|e| {
-            if e.is_connect() {
-                "Ollama is not running. Please start Ollama first: https://ollama.com".to_string()
-            } else if e.is_timeout() {
-                "Ollama request timed out. The model may be loading.".to_string()
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(120))
+            .build()
+            .map_err(|e| format!("HTTP client error: {}", e))?;
+
+        let response = client
+            .post(&format!("{}/api/chat", OLLAMA_BASE))
+            .json(&request_body)
+            .send()
+            .await
+            .map_err(|e| format!("Ollama request failed: {}", e))?;
+
+        if !response.status().is_success() {
+            let status = response.status();
+            let body = response.text().await.unwrap_or_default();
+            return Err(format!("Ollama error ({}): {}", status, body));
+        }
+
+        let ollama_resp: OllamaChatResponse = response
+            .json()
+            .await
+            .map_err(|e| format!("Failed to parse Ollama response: {}", e))?;
+
+        if let Some(msg) = ollama_resp.message {
+            all_messages.push(msg.clone());
+            
+            if let Some(tool_calls) = msg.tool_calls {
+                for call in tool_calls {
+                    let tool_name = call.function.name.as_str();
+                    let args = call.function.arguments.clone();
+                    
+                    let result_content = if tool_name == "web_search" {
+                        if let Some(query) = args.get("query").and_then(|v| v.as_str()) {
+                            search_duckduckgo(query).await
+                        } else {
+                            "Error: query missing".to_string()
+                        }
+                    } else if tool_name == "fetch_url" {
+                        if let Some(url) = args.get("url").and_then(|v| v.as_str()) {
+                            fetch_url(url).await
+                        } else {
+                            "Error: url missing".to_string()
+                        }
+                    } else {
+                        "Error: Unknown tool".to_string()
+                    };
+
+                    all_messages.push(OllamaChatMsg {
+                        role: "tool".to_string(),
+                        content: result_content,
+                        tool_calls: None,
+                    });
+                }
             } else {
-                format!("Ollama request failed: {}", e)
+                return Ok(msg.content);
             }
-        })?;
-
-    if !response.status().is_success() {
-        let status = response.status();
-        let body = response.text().await.unwrap_or_default();
-        return Err(format!("Ollama error ({}): {}", status, body));
+        } else {
+            return Err("No response from model.".to_string());
+        }
     }
-
-    let ollama_resp: OllamaChatResponse = response
-        .json()
-        .await
-        .map_err(|e| format!("Failed to parse Ollama response: {}", e))?;
-
-    Ok(ollama_resp
-        .message
-        .map(|m| m.content)
-        .unwrap_or_else(|| "No response from model.".to_string()))
 }
