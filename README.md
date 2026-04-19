@@ -28,7 +28,7 @@ Write in full Markdown with robust frontmatter support. Tie notes directly to ac
 ### 🤖 Local, Context-Aware AI Chat
 Harness the power of AI without sacrificing privacy! Memjar integrates natively with **Ollama** runing models (like Llama 3.2, Gemma, etc.) straight from your device. 
 - **Chat with your notes:** The AI automatically understands the context of the note you are currently editing.
-- **Web Search & Fetch tools:** Built-in tools allow your local AI to seamlessly search DuckDuckGo or fetch and read full webpages—converting HTML to Markdown securely behind the scenes without compromising your IP address or leaking queries to big tech.
+- **Web Search & Fetch tools:** Built-in tools allow your local AI to seamlessly search DuckDuckGo or fetch and read full webpages—converting HTML to Markdown securely behind the scenes by using browser fingerprinting (JA4)
 
 ### 📅 Calendar & Task Management
 Turn scattered thoughts into actionable steps. View all your note-linked tasks on a unified calendar. Organize what you need to do, day by day, month by month.
