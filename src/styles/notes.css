@@ -1,0 +1,135 @@
+.notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.note-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius-md);
+  border: none;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  transition: background 0.1s;
+}
+
+.note-card:hover {
+  background: var(--color-bg-alt);
+}
+
+.note-card-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.note-title {
+  font-weight: 600;
+  font-size: var(--font-size-body);
+  color: var(--color-text);
+}
+
+.note-card-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: var(--font-size-small);
+  color: var(--color-text-muted);
+}
+
+.note-tags {
+  display: flex;
+  gap: var(--space-xs);
+}
+
+.tag {
+  background: var(--color-badge-bg);
+  color: var(--color-badge-text);
+  padding: 1px 6px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.badge {
+  background: var(--color-bg-alt);
+  color: var(--color-text-secondary);
+  padding: 1px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.task-count {
+  color: var(--color-success);
+  font-weight: 500;
+}
+
+.note-date {
+  margin-left: auto;
+}
+
+.text-muted {
+  color: var(--color-text-muted);
+}
+
+.empty-state {
+  padding: var(--space-2xl);
+  text-align: center;
+}
+
+.empty-state p {
+  margin-bottom: var(--space-sm);
+}
+
+/* Buttons */
+.btn-primary {
+  background: var(--color-accent);
+  color: #ffffff;
+  padding: 6px 14px;
+  border-radius: var(--radius);
+  font-weight: 600;
+  font-size: var(--font-size-body);
+  border: 1px solid transparent;
+  transition: background 0.15s;
+}
+
+.btn-primary:hover {
+  background: var(--color-accent-hover);
+}
+
+.btn-secondary {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--color-text);
+  padding: 6px 14px;
+  border-radius: var(--radius);
+  font-weight: 500;
+  font-size: var(--font-size-body);
+  border: 1px solid var(--color-border);
+  transition: background 0.15s;
+}
+
+.btn-secondary:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.btn-danger {
+  background: #dc3545;
+  color: #fff;
+  padding: 6px 14px;
+  border-radius: var(--radius);
+  font-weight: 500;
+  font-size: var(--font-size-body);
+  border: none;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.btn-danger:hover {
+  background: #c82333;
+}

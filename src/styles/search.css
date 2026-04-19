@@ -1,0 +1,15 @@
+.search-input {
+  width: 100%;
+  max-width: 600px;
+  padding: var(--space-sm) var(--space-md);
+  font-size: var(--font-size-title);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-lg);
+}
+
+.search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

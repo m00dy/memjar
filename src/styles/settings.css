@@ -1,0 +1,74 @@
+/* Settings View */
+.settings-body {
+  max-width: 600px;
+}
+
+.settings-section {
+  margin-bottom: var(--space-2xl);
+  padding-bottom: var(--space-xl);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.settings-section:last-child {
+  border-bottom: none;
+}
+
+.settings-section-title {
+  font-size: var(--font-size-title);
+  font-weight: 700;
+  margin-bottom: var(--space-lg);
+  color: var(--color-text);
+}
+
+.settings-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-lg);
+  margin-bottom: var(--space-md);
+}
+
+.settings-label {
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  min-width: 140px;
+  flex-shrink: 0;
+  font-size: var(--font-size-body);
+}
+
+.settings-value {
+  color: var(--color-text);
+  word-break: break-all;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.settings-help {
+  background: var(--color-bg-alt);
+  padding: var(--space-lg);
+  border-radius: var(--radius-md);
+  margin-top: var(--space-md);
+  font-size: var(--font-size-small);
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+}
+
+.settings-help ol {
+  padding-left: 20px;
+  margin-top: var(--space-sm);
+}
+
+.settings-help li {
+  margin-bottom: var(--space-xs);
+}
+
+.settings-help code {
+  background: rgba(0, 0, 0, 0.06);
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 12px;
+}
+
+.settings-help a {
+  color: var(--color-accent);
+}

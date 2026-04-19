@@ -1,0 +1,221 @@
+/* Chat Panel */
+.chat-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.chat-active {
+  overflow: hidden;
+}
+
+.chat-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-lg);
+  border-bottom: 1px solid var(--color-border);
+  min-height: 44px;
+}
+
+.chat-model-select {
+  font-family: var(--font-family);
+  font-size: var(--font-size-small);
+  color: var(--color-text-secondary);
+  background: var(--color-bg-alt);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 3px 8px;
+  margin-left: auto;
+}
+
+.chat-status {
+  padding: var(--space-md);
+  margin-bottom: var(--space-lg);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-alt);
+}
+
+.chat-status-online {
+  color: var(--color-success);
+  font-weight: 500;
+}
+
+.chat-status-offline {
+  color: var(--color-danger);
+  font-weight: 500;
+}
+
+.chat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chat-list-item {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius);
+  transition: background 0.1s;
+}
+
+.chat-list-item:hover {
+  background: var(--color-bg-alt);
+}
+
+.chat-list-button {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-sm) var(--space-md);
+  border: none;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+}
+
+.chat-list-title {
+  font-weight: 500;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-list-date {
+  font-size: var(--font-size-small);
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+  margin-left: var(--space-sm);
+}
+
+.chat-list-delete {
+  padding: 4px 8px;
+  font-size: 16px;
+  color: var(--color-text-muted);
+  border: none;
+  background: none;
+  cursor: pointer;
+  border-radius: var(--radius);
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+
+.chat-list-item:hover .chat-list-delete {
+  opacity: 1;
+}
+
+.chat-list-delete:hover {
+  color: var(--color-danger);
+  background: rgba(0, 0, 0, 0.04);
+}
+
+/* Messages area */
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-lg) var(--space-2xl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.chat-welcome {
+  text-align: center;
+  padding: var(--space-2xl);
+}
+
+.chat-welcome h2 {
+  font-size: var(--font-size-heading);
+  margin-bottom: var(--space-sm);
+}
+
+.chat-message {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 85%;
+}
+
+.chat-message-user {
+  align-self: flex-end;
+}
+
+.chat-message-assistant {
+  align-self: flex-start;
+}
+
+.chat-message-role {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.chat-message-content {
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-body);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.chat-message-user .chat-message-content {
+  background: var(--color-accent);
+  color: white;
+  border-bottom-right-radius: var(--radius);
+}
+
+.chat-message-assistant .chat-message-content {
+  background: var(--color-bg-alt);
+  color: var(--color-text);
+  border-bottom-left-radius: var(--radius);
+}
+
+.chat-typing {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+/* Input area */
+.chat-input-area {
+  display: flex;
+  gap: var(--space-sm);
+  padding: var(--space-md) var(--space-lg);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-bg);
+  align-items: flex-end;
+}
+
+.chat-input {
+  flex: 1;
+  resize: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-sm) var(--space-md);
+  font-family: var(--font-family);
+  font-size: var(--font-size-body);
+  line-height: 1.4;
+  max-height: 120px;
+  min-height: 40px;
+}
+
+.chat-input:focus {
+  border-color: var(--color-focus);
+  box-shadow: 0 0 0 2px rgba(9, 127, 232, 0.15);
+}
+
+.chat-send {
+  flex-shrink: 0;
+  height: 40px;
+  min-width: 60px;
+}
+
+.chat-send:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

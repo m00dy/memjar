@@ -1,0 +1,28 @@
+.inbox-capture {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  max-width: 600px;
+}
+
+.inbox-title {
+  font-size: var(--font-size-title);
+  font-weight: 600;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.inbox-content {
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  resize: vertical;
+  min-height: 100px;
+  line-height: 1.6;
+}
+
+.inbox-actions {
+  display: flex;
+  gap: var(--space-sm);
+}
