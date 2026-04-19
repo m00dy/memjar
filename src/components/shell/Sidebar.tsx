@@ -36,7 +36,7 @@ export default function Sidebar({
   return (
     <aside className={`sidebar${collapsed ? " collapsed" : ""}`}>
       <div className="sidebar-header">
-        <img src="../public/logo.png" alt="Memjar" className="sidebar-logo-small" />
+        <img src="/logo.png" alt="Memjar" className="sidebar-logo-small" />
         <span className="sidebar-logo">Memjar</span>
       </div>
 
