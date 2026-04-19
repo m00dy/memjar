@@ -1,5 +1,6 @@
 use rquest;
 
+
 pub async fn search_duckduckgo(query: &str) -> String {
     let client = rquest::Client::builder()
         .build()
@@ -27,8 +28,9 @@ pub async fn search_duckduckgo(query: &str) -> String {
         }
 }
 
-pub async fn fetch_url(url: &str) -> String {
+pub async fn web_fetch(url: &str) -> String {
     let client = rquest::Client::builder()
+        .impersonate(rquest::tls::Impersonate::Chrome120)
         .build()
         .unwrap_or_default();
     
@@ -36,10 +38,8 @@ pub async fn fetch_url(url: &str) -> String {
         Ok(res) => {
             match res.text().await {
                 Ok(html) => {
-                    let doc = scraper::Html::parse_document(&html);
-                    let text = doc.root_element().text().collect::<Vec<_>>().join(" ");
-                    let clean: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
-                    clean.chars().take(8000).collect()
+                    let md = html2md::parse_html(&html);
+                    md.chars().take(8000).collect()
                 }
                 Err(e) => format!("Error reading response: {}", e)
             }

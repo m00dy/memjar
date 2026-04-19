@@ -6,7 +6,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 
-use super::web_search::{search_duckduckgo, fetch_url};
+use super::web_search::{search_duckduckgo, web_fetch};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct OllamaStatus {
@@ -274,8 +274,8 @@ async fn call_ollama_with_tools(
         OllamaTool {
             tool_type: "function".to_string(),
             function: OllamaFunction {
-                name: "fetch_url".to_string(),
-                description: "Fetch the content of a specific URL. Returns the extracted text.".to_string(),
+                name: "web_fetch".to_string(),
+                description: "Fetch the content of a specific URL and returns a markdown formatted version of the content.".to_string(),
                 parameters: serde_json::json!({
                     "type": "object",
                     "properties": {
@@ -335,9 +335,9 @@ async fn call_ollama_with_tools(
                         } else {
                             "Error: query missing".to_string()
                         }
-                    } else if tool_name == "fetch_url" {
+                    } else if tool_name == "web_fetch" {
                         if let Some(url) = args.get("url").and_then(|v| v.as_str()) {
-                            fetch_url(url).await
+                            web_fetch(url).await
                         } else {
                             "Error: url missing".to_string()
                         }
