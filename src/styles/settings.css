@@ -72,3 +72,9 @@
 .settings-help a {
   color: var(--color-accent);
 }
+
+.settings-error {
+  margin-top: 6px;
+  color: var(--color-danger);
+  font-size: 13px;
+}

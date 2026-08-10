@@ -9,17 +9,31 @@ interface InboxViewProps {
 export default function InboxView({ onNoteCreated }: InboxViewProps) {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [project, setProject] = useState("");
+  const [tagsInput, setTagsInput] = useState("");
   const [saving, setSaving] = useState(false);
 
   const handleCapture = async () => {
+    if (saving) return;
     if (!title.trim() && !content.trim()) return;
 
     setSaving(true);
     try {
       const noteTitle = title.trim() || "Quick capture";
-      await api.createNote(noteTitle);
+      const tags = tagsInput
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean);
+      await api.createNote(
+        noteTitle,
+        project.trim() || undefined,
+        tags.length > 0 ? tags : undefined,
+        content.trim() || undefined
+      );
       setTitle("");
       setContent("");
+      setProject("");
+      setTagsInput("");
       onNoteCreated();
     } catch (err) {
       console.error("Capture error:", err);
@@ -59,6 +73,22 @@ export default function InboxView({ onNoteCreated }: InboxViewProps) {
             onKeyDown={handleKeyDown}
             rows={4}
           />
+          <div className="inbox-meta">
+            <input
+              type="text"
+              className="inbox-title"
+              placeholder="Project (optional)"
+              value={project}
+              onChange={(e) => setProject(e.target.value)}
+            />
+            <input
+              type="text"
+              className="inbox-title"
+              placeholder="Tags, comma separated (optional)"
+              value={tagsInput}
+              onChange={(e) => setTagsInput(e.target.value)}
+            />
+          </div>
           <div className="inbox-actions">
             <button
               className="btn-primary"

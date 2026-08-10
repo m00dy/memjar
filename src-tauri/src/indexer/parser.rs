@@ -134,6 +134,8 @@ fn parse_tasks(raw: &str) -> Vec<ParsedTask> {
             // Parse metadata from indented lines following the task
             let mut due = None;
             let mut scheduled = None;
+            let mut recurrence = None;
+            let mut completed_at = None;
             let mut priority = None;
             let mut status = None;
             let mut project = None;
@@ -152,6 +154,8 @@ fn parse_tasks(raw: &str) -> Vec<ParsedTask> {
                     match mkey {
                         "due" => due = Some(mval.to_string()),
                         "scheduled" => scheduled = Some(mval.to_string()),
+                        "recur" => recurrence = Some(mval.to_string()),
+                        "completed" => completed_at = Some(mval.to_string()),
                         "priority" => priority = Some(mval.to_string()),
                         "status" => status = Some(mval.to_string()),
                         "project" => project = Some(mval.to_string()),
@@ -181,6 +185,8 @@ fn parse_tasks(raw: &str) -> Vec<ParsedTask> {
                 line_number,
                 due,
                 scheduled,
+                recurrence,
+                completed_at,
                 priority,
                 status,
                 project,
@@ -318,5 +324,29 @@ mod tests {
         assert_eq!(parsed.tasks.len(), 1);
         assert!(parsed.tasks[0].due.is_none());
         assert!(parsed.tasks[0].priority.is_none());
+    }
+
+    #[test]
+    fn test_parse_completed_metadata() {
+        let md = "- [x] Finished task\n  completed:: 2026-08-10\n";
+        let parsed = parse_markdown(md);
+        assert_eq!(parsed.tasks.len(), 1);
+        assert!(parsed.tasks[0].checked);
+        assert_eq!(
+            parsed.tasks[0].completed_at,
+            Some("2026-08-10".to_string())
+        );
+    }
+
+    #[test]
+    fn test_parse_recurrence_metadata() {
+        let md = "- [ ] Water plants\n  due:: 2026-08-10\n  recur:: weekly\n";
+        let parsed = parse_markdown(md);
+        assert_eq!(parsed.tasks.len(), 1);
+        assert_eq!(
+            parsed.tasks[0].recurrence,
+            Some("weekly".to_string())
+        );
+        assert_eq!(parsed.tasks[0].due, Some("2026-08-10".to_string()));
     }
 }

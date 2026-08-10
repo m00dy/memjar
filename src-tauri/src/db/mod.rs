@@ -26,13 +26,13 @@ impl Database {
             conn: Mutex::new(conn),
         };
 
-        db.run_migrations()?;
+        db.run_migrations(workspace_path)?;
 
         Ok(db)
     }
 
-    fn run_migrations(&self) -> Result<(), String> {
+    fn run_migrations(&self, workspace_path: &Path) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| format!("Lock error: {}", e))?;
-        migrations::run_all(&conn)
+        migrations::run_all(&conn, workspace_path)
     }
 }

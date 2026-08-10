@@ -1,8 +1,10 @@
 mod commands;
 mod db;
 mod indexer;
+mod markdown;
 mod models;
 mod tray;
+mod workspace_config;
 
 use db::Database;
 use std::path::PathBuf;
@@ -12,17 +14,19 @@ use std::sync::Arc;
 pub fn run() {
     env_logger::init();
 
-    // Default workspace: ~/memjar
+    // Default workspace: ~/memjar (also stores the active-workspace config)
     let default_workspace = dirs_next().join("memjar");
     std::fs::create_dir_all(&default_workspace).ok();
 
+    let workspace = workspace_config::load_workspace_path(&default_workspace);
+
     let database = Arc::new(
-        Database::new(&default_workspace).expect("Failed to initialize database"),
+        Database::new(&workspace).expect("Failed to initialize database"),
     );
 
     // Initial index
     let db_clone = Arc::clone(&database);
-    let wp_clone = default_workspace.clone();
+    let wp_clone = workspace.clone();
     std::thread::spawn(move || {
         match indexer::reindex_workspace(&db_clone, &wp_clone) {
             Ok(count) => log::info!("Initial index: {} notes indexed", count),
@@ -34,7 +38,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(Arc::clone(&database))
-        .manage(default_workspace.clone())
+        .manage(workspace.clone())
+        .manage(commands::workspace::DefaultWorkspace(default_workspace.clone()))
         .setup(move |app| {
             // Setup tray
             if let Err(e) = tray::setup_tray(app.handle()) {
@@ -44,7 +49,7 @@ pub fn run() {
             // Start file watcher
             let app_handle = app.handle().clone();
             let db_for_watcher = Arc::clone(&database);
-            let wp_for_watcher = default_workspace.clone();
+            let wp_for_watcher = workspace.clone();
             indexer::watcher::start_watcher(app_handle, db_for_watcher, wp_for_watcher)
                 .map_err(|e| Box::new(std::io::Error::new(std::io::ErrorKind::Other, e)))?;
             Ok(())
@@ -59,12 +64,20 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             // Notes
             commands::notes::list_notes,
+            commands::notes::list_archived_notes,
             commands::notes::get_note,
+            commands::notes::get_note_by_title,
             commands::notes::read_note_content,
             commands::notes::save_note_content,
             commands::notes::create_note,
+            commands::notes::create_note_from_template,
+            commands::notes::list_templates,
             commands::notes::delete_note,
             commands::notes::get_backlinks,
+            commands::notes::toggle_pin_note,
+            commands::notes::toggle_archive_note,
+            commands::notes::apply_note_tags,
+            commands::notes::render_markdown,
             commands::notes::list_tags,
             commands::notes::list_projects,
             commands::notes::list_notes_by_project,
@@ -74,8 +87,14 @@ pub fn run() {
             commands::tasks::list_tasks_all,
             commands::tasks::toggle_task,
             commands::tasks::list_tasks_by_project,
+            commands::tasks::list_tasks_by_tag,
             commands::tasks::list_tasks_in_range,
+            commands::tasks::list_tasks_completed_today,
             commands::tasks::update_task_due,
+            // AI note actions
+            commands::ai::ai_summarize_note,
+            commands::ai::ai_suggest_tags,
+            commands::ai::ai_extract_tasks,
             // Search
             commands::search::search_notes,
             // Workspace

@@ -3,6 +3,7 @@ use rquest;
 
 pub async fn search_duckduckgo(query: &str) -> String {
     let client = rquest::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
         .build()
         .unwrap_or_default();
     
@@ -31,6 +32,7 @@ pub async fn search_duckduckgo(query: &str) -> String {
 pub async fn web_fetch(url: &str) -> String {
     let client = rquest::Client::builder()
         .impersonate(rquest::tls::Impersonate::Chrome120)
+        .timeout(std::time::Duration::from_secs(25))
         .build()
         .unwrap_or_default();
     

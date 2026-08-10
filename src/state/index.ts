@@ -72,6 +72,10 @@ export function useAppState() {
     }));
   }, []);
 
+  const setSidebarCollapsed = useCallback((collapsed: boolean) => {
+    setState((prev) => ({ ...prev, sidebarCollapsed: collapsed }));
+  }, []);
+
   const toggleRightPanel = useCallback(() => {
     setState((prev) => ({
       ...prev,
@@ -91,6 +95,7 @@ export function useAppState() {
     openTag,
     openChat,
     toggleSidebar,
+    setSidebarCollapsed,
     toggleRightPanel,
     setSearchQuery,
   };

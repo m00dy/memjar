@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import "./styles/globals.css";
 import "./styles/layout.css";
 import Sidebar from "./components/shell/Sidebar";
@@ -7,6 +7,7 @@ import NoteEditor from "./components/notes/NoteEditor";
 import TodayView from "./features/today/TodayView";
 import InboxView from "./features/inbox/InboxView";
 import SearchView from "./components/search/SearchView";
+import CommandPalette from "./components/search/CommandPalette";
 import ProjectView from "./features/project/ProjectView";
 import TagView from "./features/tag/TagView";
 import CalendarView from "./features/calendar/CalendarView";
@@ -15,15 +16,26 @@ import SettingsView from "./features/settings/SettingsView";
 import { useNotes, useTags, useProjects } from "./hooks";
 import { useAppState } from "./state";
 import * as api from "./lib/api";
+import type { TemplateInfo, View } from "./types";
 
 function App() {
-  const { state, navigate, openNote, openProject, openTag, openChat } =
-    useAppState();
+  const {
+    state,
+    navigate,
+    openNote,
+    openProject,
+    openTag,
+    openChat,
+    setSidebarCollapsed,
+  } = useAppState();
   const { notes, loading: notesLoading, refresh: refreshNotes } = useNotes();
   const tags = useTags();
   const projects = useProjects();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [newNoteTitle, setNewNoteTitle] = useState("");
+  const [templates, setTemplates] = useState<TemplateInfo[]>([]);
+  const [selectedTemplate, setSelectedTemplate] = useState("");
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   const handleCreateNote = useCallback(async () => {
     setShowCreateDialog(true);
@@ -32,8 +44,11 @@ function App() {
   const handleConfirmCreate = useCallback(async () => {
     if (!newNoteTitle.trim()) return;
     try {
-      const id = await api.createNote(newNoteTitle);
+      const id = selectedTemplate
+        ? await api.createNoteFromTemplate(newNoteTitle, selectedTemplate)
+        : await api.createNote(newNoteTitle);
       setNewNoteTitle("");
+      setSelectedTemplate("");
       setShowCreateDialog(false);
       refreshNotes();
       // Find the note to get file_path
@@ -45,21 +60,57 @@ function App() {
     } catch (err) {
       console.error("Create error:", err);
     }
-  }, [newNoteTitle, refreshNotes, openNote]);
+  }, [newNoteTitle, selectedTemplate, refreshNotes, openNote]);
 
+  // Load templates for the create dialog and restore persisted UI state.
+  useEffect(() => {
+    api.listTemplates().then(setTemplates).catch(console.error);
+    api
+      .getAppSetting("ui.sidebar_collapsed")
+      .then((v) => {
+        if (v === "true") setSidebarCollapsed(true);
+      })
+      .catch(console.error);
+  }, [setSidebarCollapsed]);
 
-
-  // Keyboard shortcuts
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      // Cmd+K for search
+  // Keyboard shortcuts — attached to the window so they work regardless of
+  // which element currently has focus: Cmd+K palette, Cmd+N new note,
+  // Cmd+1..9 to switch views.
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
-        navigate("search");
+        setPaletteOpen((open) => !open);
+      } else if ((e.metaKey || e.ctrlKey) && e.key === "n") {
+        e.preventDefault();
+        setShowCreateDialog(true);
+      } else if ((e.metaKey || e.ctrlKey) && /^[1-9]$/.test(e.key)) {
+        e.preventDefault();
+        const views: View[] = [
+          "inbox",
+          "today",
+          "notes",
+          "calendar",
+          "projects",
+          "tags",
+          "search",
+          "chat",
+          "settings",
+        ];
+        navigate(views[Number(e.key) - 1]);
       }
-    },
-    [navigate]
-  );
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [navigate]);
+
+  const handleToggleSidebar = useCallback(() => {
+    const next = !state.sidebarCollapsed;
+    setSidebarCollapsed(next);
+    api
+      .setAppSetting("ui.sidebar_collapsed", String(next))
+      .catch(console.error);
+  }, [state.sidebarCollapsed, setSidebarCollapsed]);
 
   const renderMainContent = () => {
     switch (state.currentView) {
@@ -83,6 +134,7 @@ function App() {
               noteId={state.selectedNoteId}
               filePath={state.selectedNoteFilePath}
               onBack={() => navigate("notes")}
+              onOpenNote={openNote}
             />
           );
         }
@@ -191,11 +243,12 @@ function App() {
   };
 
   return (
-    <div className="app-layout" onKeyDown={handleKeyDown} tabIndex={-1}>
+    <div className="app-layout">
       <Sidebar
         currentView={state.currentView}
         collapsed={state.sidebarCollapsed}
         onNavigate={navigate}
+        onToggleSidebar={handleToggleSidebar}
         tags={tags}
         projects={projects}
         onProjectClick={openProject}
@@ -242,6 +295,28 @@ function App() {
               autoFocus
               style={{ width: "100%", marginBottom: "16px" }}
             />
+            <label
+              style={{
+                display: "block",
+                marginBottom: "16px",
+                fontSize: "13px",
+                color: "var(--color-text-secondary)",
+              }}
+            >
+              Template
+              <select
+                style={{ width: "100%", marginTop: "4px" }}
+                value={selectedTemplate}
+                onChange={(e) => setSelectedTemplate(e.target.value)}
+              >
+                <option value="">Blank note</option>
+                {templates.map((t) => (
+                  <option key={t.file_path} value={t.file_path}>
+                    {t.title}
+                  </option>
+                ))}
+              </select>
+            </label>
             <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
               <button
                 className="btn-secondary"
@@ -255,6 +330,18 @@ function App() {
             </div>
           </div>
         </div>
+      )}
+
+      {paletteOpen && (
+        <CommandPalette
+          onClose={() => setPaletteOpen(false)}
+          onOpenNote={openNote}
+          onNavigate={navigate}
+          onCreateNote={() => {
+            setPaletteOpen(false);
+            setShowCreateDialog(true);
+          }}
+        />
       )}
     </div>
   );

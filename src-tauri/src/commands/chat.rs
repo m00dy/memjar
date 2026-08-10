@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 
 use super::web_search::{search_duckduckgo, web_fetch};
+use super::resolve_workspace_path;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct OllamaStatus {
@@ -156,13 +157,58 @@ pub async fn chat_send_message(
     model: Option<String>,
 ) -> Result<ChatMessage, String> {
     let db = db.inner().clone();
-    let now = chrono::Utc::now().to_rfc3339();
     let model_name = model.unwrap_or_else(|| "llama3.2".to_string());
 
-    let (cid, ollama_messages, context_msgs) = {
+    // Build the request payload first. Nothing is persisted until the model
+    // answers, so a failed first message can't leave an orphan chat behind.
+    let (existing_chat_id, ollama_messages, context_msgs) = {
         let conn = db.conn.lock().map_err(|e| format!("Lock error: {}", e))?;
 
-        let cid = match chat_id {
+        let history = match &chat_id {
+            Some(id) => schema::get_chat_messages(&conn, id)?,
+            None => Vec::new(),
+        };
+        let ollama_messages: Vec<OllamaChatMsg> = history
+            .iter()
+            .map(|m| OllamaChatMsg {
+                role: m.role.clone(),
+                content: m.content.clone(),
+                tool_calls: None,
+            })
+            .collect();
+
+        let mut context_msgs = vec![OllamaChatMsg {
+            role: "system".to_string(),
+            content: "You are a helpful AI assistant integrated into Memjar. Be concise. You have a web search tool. If the user asks for current events or info you don't know, use the search tool.".to_string(),
+            tool_calls: None,
+        }];
+
+        if let Some(ref note_id) = context_note_id {
+            if let Ok(Some(note)) = schema::get_note_by_id(&conn, note_id) {
+                let workspace: std::path::PathBuf = app.state::<std::path::PathBuf>().inner().clone();
+                if let Ok(note_path) = resolve_workspace_path(&workspace, &note.file_path) {
+                    if let Ok(content) = std::fs::read_to_string(&note_path) {
+                    let truncated: String = content.chars().take(4000).collect();
+                    context_msgs.push(OllamaChatMsg {
+                        role: "system".to_string(),
+                        content: format!("Note content:\n\n{}", truncated),
+                        tool_calls: None,
+                    });
+                    }
+                }
+            }
+        }
+
+        (chat_id, ollama_messages, context_msgs)
+    };
+
+    let assistant_content = call_ollama_with_tools(&model_name, context_msgs, ollama_messages).await?;
+
+    let (_cid, assistant_msg) = {
+        let conn = db.conn.lock().map_err(|e| format!("Lock error: {}", e))?;
+        let now = chrono::Utc::now().to_rfc3339();
+
+        let cid = match existing_chat_id {
             Some(id) => id,
             None => {
                 let new_id = Uuid::new_v4().to_string();
@@ -190,55 +236,19 @@ pub async fn chat_send_message(
         };
         schema::add_chat_message(&conn, &user_msg)?;
 
-        let history = schema::get_chat_messages(&conn, &cid)?;
-        let ollama_messages: Vec<OllamaChatMsg> = history
-            .iter()
-            .map(|m| OllamaChatMsg {
-                role: m.role.clone(),
-                content: m.content.clone(),
-                tool_calls: None,
-            })
-            .collect();
-
-        let mut context_msgs = vec![OllamaChatMsg {
-            role: "system".to_string(),
-            content: "You are a helpful AI assistant integrated into Memjar. Be concise. You have a web search tool. If the user asks for current events or info you don't know, use the search tool.".to_string(),
-            tool_calls: None,
-        }];
-
-        if let Some(ref note_id) = context_note_id {
-            if let Ok(Some(note)) = schema::get_note_by_id(&conn, note_id) {
-                let workspace: std::path::PathBuf = app.state::<std::path::PathBuf>().inner().clone();
-                let note_path = workspace.join(&note.file_path);
-                if let Ok(content) = std::fs::read_to_string(&note_path) {
-                    let truncated: String = content.chars().take(4000).collect();
-                    context_msgs.push(OllamaChatMsg {
-                        role: "system".to_string(),
-                        content: format!("Note content:\n\n{}", truncated),
-                        tool_calls: None,
-                    });
-                }
-            }
-        }
-
-        (cid, ollama_messages, context_msgs)
-    };
-
-    let assistant_content = call_ollama_with_tools(&model_name, context_msgs, ollama_messages).await?;
-
-    let assistant_msg = ChatMessage {
-        id: Uuid::new_v4().to_string(),
-        chat_id: cid.clone(),
-        role: "assistant".to_string(),
-        content: assistant_content,
-        context_json: None,
-        created_at: chrono::Utc::now().to_rfc3339(),
-    };
-
-    {
-        let conn = db.conn.lock().map_err(|e| format!("Lock error: {}", e))?;
+        let assistant_msg = ChatMessage {
+            id: Uuid::new_v4().to_string(),
+            chat_id: cid.clone(),
+            role: "assistant".to_string(),
+            content: assistant_content,
+            context_json: None,
+            created_at: chrono::Utc::now().to_rfc3339(),
+        };
         schema::add_chat_message(&conn, &assistant_msg)?;
-    }
+        schema::update_chat_model(&conn, &cid, &model_name)?;
+
+        (cid, assistant_msg)
+    };
 
     let _ = app.emit("chat-response", &assistant_msg);
 
@@ -290,7 +300,13 @@ async fn call_ollama_with_tools(
         },
     ];
 
+    let mut tool_rounds = 0;
     loop {
+        // Guard against models that loop on tool calls forever.
+        if tool_rounds >= 6 {
+            return Err("Too many tool calls in one response".to_string());
+        }
+
         let request_body = OllamaChatRequest {
             model: model.to_string(),
             messages: all_messages.clone(),
@@ -323,8 +339,9 @@ async fn call_ollama_with_tools(
 
         if let Some(msg) = ollama_resp.message {
             all_messages.push(msg.clone());
-            
+
             if let Some(tool_calls) = msg.tool_calls {
+                tool_rounds += 1;
                 for call in tool_calls {
                     let tool_name = call.function.name.as_str();
                     let args = call.function.arguments.clone();
@@ -358,4 +375,57 @@ async fn call_ollama_with_tools(
             return Err("No response from model.".to_string());
         }
     }
+}
+
+/// Single-shot, tool-free Ollama call used by the AI note actions.
+pub(crate) async fn call_ollama_plain(
+    model: &str,
+    system: &str,
+    user: &str,
+) -> Result<String, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(120))
+        .build()
+        .map_err(|e| format!("HTTP client error: {}", e))?;
+
+    let body = OllamaChatRequest {
+        model: model.to_string(),
+        messages: vec![
+            OllamaChatMsg {
+                role: "system".to_string(),
+                content: system.to_string(),
+                tool_calls: None,
+            },
+            OllamaChatMsg {
+                role: "user".to_string(),
+                content: user.to_string(),
+                tool_calls: None,
+            },
+        ],
+        stream: false,
+        tools: None,
+    };
+
+    let response = client
+        .post(&format!("{}/api/chat", OLLAMA_BASE))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| format!("Ollama request failed: {}", e))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        return Err(format!("Ollama error ({}): {}", status, body));
+    }
+
+    let parsed: OllamaChatResponse = response
+        .json()
+        .await
+        .map_err(|e| format!("Failed to parse Ollama response: {}", e))?;
+
+    parsed
+        .message
+        .map(|m| m.content)
+        .ok_or_else(|| "No response from model.".to_string())
 }

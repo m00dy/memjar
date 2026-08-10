@@ -229,6 +229,58 @@ export function useTasksByProject(project: string | null) {
   return { tasks, loading, refresh };
 }
 
+/** Fetch tasks by tag */
+export function useTasksByTag(tag: string | null) {
+  const [tasks, setTasks] = useState<TaskListItem[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const refresh = useCallback(async () => {
+    if (!tag) { setTasks([]); return; }
+    setLoading(true);
+    try {
+      const result = await api.listTasksByTag(tag);
+      setTasks(result);
+    } catch (err) {
+      console.error("Failed to fetch tag tasks:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [tag]);
+
+  useEffect(() => {
+    refresh();
+    const unlisten = listen("index-updated", () => { refresh(); });
+    return () => { unlisten.then((fn) => fn()); };
+  }, [refresh]);
+
+  return { tasks, loading, refresh };
+}
+
+/** Fetch tasks completed today */
+export function useTasksCompletedToday() {
+  const [tasks, setTasks] = useState<TaskListItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const refresh = useCallback(async () => {
+    try {
+      const result = await api.listTasksCompletedToday();
+      setTasks(result);
+    } catch (err) {
+      console.error("Failed to fetch completed tasks:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refresh();
+    const unlisten = listen("index-updated", () => { refresh(); });
+    return () => { unlisten.then((fn) => fn()); };
+  }, [refresh]);
+
+  return { tasks, loading, refresh };
+}
+
 /** Fetch notes by tag */
 export function useNotesByTag(tag: string | null) {
   const [notes, setNotes] = useState<NoteListItem[]>([]);

@@ -15,15 +15,26 @@ export default function ChatPanel({ chatId, onChatSelect, contextNoteId }: ChatP
   const { messages, refresh: refreshMessages } = useChatMessages(chatId);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [selectedModel, setSelectedModel] = useState<string>("");
+  const [savedModel, setSavedModel] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Auto-select model
+  // Restore the last-used model from app settings.
+  useEffect(() => {
+    api.getAppSetting("chat_model").then(setSavedModel).catch(console.error);
+  }, []);
+
+  // Auto-select model: saved preference first, otherwise the first available.
   useEffect(() => {
     if (ollamaStatus.models.length > 0 && !selectedModel) {
-      setSelectedModel(ollamaStatus.models[0]);
+      const preferred =
+        savedModel && ollamaStatus.models.includes(savedModel)
+          ? savedModel
+          : ollamaStatus.models[0];
+      setSelectedModel(preferred);
     }
-  }, [ollamaStatus.models, selectedModel]);
+  }, [ollamaStatus.models, selectedModel, savedModel]);
 
   // Auto-scroll to bottom
   useEffect(() => {
@@ -35,6 +46,7 @@ export default function ChatPanel({ chatId, onChatSelect, contextNoteId }: ChatP
     const msg = input.trim();
     setInput("");
     setSending(true);
+    setError(null);
 
     try {
       const response = await api.chatSendMessage(
@@ -51,6 +63,8 @@ export default function ChatPanel({ chatId, onChatSelect, contextNoteId }: ChatP
       refreshMessages();
     } catch (err) {
       console.error("Chat error:", err);
+      setError(typeof err === "string" ? err : "Failed to send message. Check that Ollama is running.");
+      setInput(msg); // restore the message so it isn't lost
     } finally {
       setSending(false);
     }
@@ -150,7 +164,10 @@ export default function ChatPanel({ chatId, onChatSelect, contextNoteId }: ChatP
           <select
             className="chat-model-select"
             value={selectedModel}
-            onChange={(e) => setSelectedModel(e.target.value)}
+            onChange={(e) => {
+              setSelectedModel(e.target.value);
+              api.setAppSetting("chat_model", e.target.value).catch(console.error);
+            }}
           >
             {ollamaStatus.models.map((m) => (
               <option key={m} value={m}>{m}</option>
@@ -182,6 +199,11 @@ export default function ChatPanel({ chatId, onChatSelect, contextNoteId }: ChatP
           <div className="chat-message chat-message-assistant">
             <div className="chat-message-role">AI</div>
             <div className="chat-message-content chat-typing">Thinking...</div>
+          </div>
+        )}
+        {error && (
+          <div className="chat-error" role="alert">
+            {error}
           </div>
         )}
         <div ref={messagesEndRef} />

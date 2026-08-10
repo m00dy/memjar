@@ -28,6 +28,11 @@ export default function SearchView({
           onChange={(e) => setQuery(e.target.value)}
           autoFocus
         />
+        <p className="text-muted" style={{ fontSize: "12px", marginTop: "6px" }}>
+          Tip: filter with <code>tag:ops</code>, <code>project:samebatch</code>,{" "}
+          <code>due:2026-08-10</code>, <code>is:open</code>, or{" "}
+          <code>is:done</code>
+        </p>
 
         {loading && <p className="text-muted">Searching...</p>}
 

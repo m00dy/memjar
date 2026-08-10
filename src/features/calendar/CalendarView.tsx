@@ -78,8 +78,9 @@ export default function CalendarView({ onNoteClick }: CalendarViewProps) {
   };
 
   const goToToday = () => {
-    setCurrentYear(today.getFullYear());
-    setCurrentMonth(today.getMonth());
+    const now = new Date();
+    setCurrentYear(now.getFullYear());
+    setCurrentMonth(now.getMonth());
   };
 
   const handleDragStart = useCallback((e: React.DragEvent, task: TaskListItem) => {

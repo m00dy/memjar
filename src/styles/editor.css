@@ -19,9 +19,14 @@
 }
 
 .editor-status {
-  margin-left: auto;
   font-size: var(--font-size-small);
   color: var(--color-text-muted);
+}
+
+.editor-stats {
+  font-size: var(--font-size-small);
+  color: var(--color-text-muted);
+  white-space: nowrap;
 }
 
 .editor-textarea {
@@ -42,4 +47,74 @@
 .editor-textarea:focus {
   box-shadow: none;
   border: none;
+}
+
+.editor-preview {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-2xl);
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--color-text);
+}
+
+.editor-preview a {
+  color: var(--color-accent);
+}
+
+.ai-action-select {
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  font-size: 13px;
+}
+
+.ai-panel {
+  border-top: 1px solid var(--color-border);
+  padding: 12px 16px;
+  max-height: 180px;
+  overflow-y: auto;
+  background: var(--color-bg-alt);
+}
+
+.ai-result {
+  white-space: pre-wrap;
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.ai-error {
+  color: var(--color-danger);
+  font-size: 13px;
+}
+
+.backlinks-panel {
+  border-top: 1px solid var(--color-border);
+  padding: 10px 16px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.backlinks-title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+  margin-bottom: 6px;
+}
+
+.backlink {
+  display: inline-block;
+  border: none;
+  background: none;
+  color: var(--color-accent);
+  font-size: 13px;
+  cursor: pointer;
+  padding: 2px 8px 2px 0;
+}
+
+.backlink:hover {
+  text-decoration: underline;
 }

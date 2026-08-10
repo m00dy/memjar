@@ -91,8 +91,30 @@
   font-weight: 500;
 }
 
+.task-scheduled {
+  color: var(--color-text-muted);
+}
+
+.task-recur {
+  color: var(--color-accent);
+  font-weight: 500;
+}
+
 .task-source {
   margin-left: auto;
   color: var(--color-text-muted);
   font-style: italic;
+}
+
+.task-source-link {
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: right;
+}
+
+.task-source-link:hover {
+  color: var(--color-accent);
+  text-decoration: underline;
 }

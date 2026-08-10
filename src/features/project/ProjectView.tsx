@@ -85,7 +85,7 @@ export default function ProjectView({ project, onNoteClick, onBack }: ProjectVie
             tasks={tasks}
             loading={tasksLoading}
             onTaskToggle={handleToggle}
-            onNoteClick={() => {}}
+            onNoteClick={onNoteClick}
           />
         </div>
       </div>

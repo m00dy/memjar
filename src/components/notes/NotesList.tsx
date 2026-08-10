@@ -1,4 +1,6 @@
 import type { NoteListItem } from "../../types";
+import { useEffect, useState } from "react";
+import * as api from "../../lib/api";
 import "../../styles/notes.css";
 
 interface NotesListProps {
@@ -14,6 +16,16 @@ export default function NotesList({
   onNoteClick,
   onCreateNote,
 }: NotesListProps) {
+  const [showArchived, setShowArchived] = useState(false);
+  const [archivedNotes, setArchivedNotes] = useState<NoteListItem[]>([]);
+
+  useEffect(() => {
+    if (!showArchived) return;
+    api.listArchivedNotes().then(setArchivedNotes).catch(console.error);
+  }, [showArchived]);
+
+  const visibleNotes = showArchived ? archivedNotes : notes;
+
   return (
     <div className="notes-view">
       <div className="view-header">
@@ -25,24 +37,37 @@ export default function NotesList({
           }}
         >
           <h1>Notes</h1>
-          <button className="btn-primary" onClick={onCreateNote}>
-            + New Note
-          </button>
+          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+            <label style={{ fontSize: "13px", color: "var(--color-text-secondary)" }}>
+              <input
+                type="checkbox"
+                checked={showArchived}
+                onChange={(e) => setShowArchived(e.target.checked)}
+                style={{ marginRight: "4px" }}
+              />
+              Archived
+            </label>
+            <button className="btn-primary" onClick={onCreateNote}>
+              + New Note
+            </button>
+          </div>
         </div>
       </div>
       <div className="view-body">
         {loading ? (
           <p className="text-muted">Loading...</p>
-        ) : notes.length === 0 ? (
+        ) : visibleNotes.length === 0 ? (
           <div className="empty-state">
-            <p>No notes yet.</p>
+            <p>{showArchived ? "No archived notes." : "No notes yet."}</p>
             <p className="text-muted">
-              Create your first note to get started.
+              {showArchived
+                ? "Archive a note from its editor to see it here."
+                : "Create your first note to get started."}
             </p>
           </div>
         ) : (
           <div className="notes-list">
-            {notes.map((note) => (
+            {visibleNotes.map((note) => (
               <button
                 key={note.id}
                 className="note-card"

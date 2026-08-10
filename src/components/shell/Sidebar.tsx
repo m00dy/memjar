@@ -6,6 +6,7 @@ interface SidebarProps {
   currentView: View;
   collapsed: boolean;
   onNavigate: (view: View) => void;
+  onToggleSidebar: () => void;
   onProjectClick: (project: string) => void;
   onTagClick: (tag: string) => void;
   tags: string[];
@@ -28,6 +29,7 @@ export default function Sidebar({
   currentView,
   collapsed,
   onNavigate,
+  onToggleSidebar,
   onProjectClick,
   onTagClick,
   tags,
@@ -37,7 +39,14 @@ export default function Sidebar({
     <aside className={`sidebar${collapsed ? " collapsed" : ""}`}>
       <div className="sidebar-header">
         <img src="/logo.png" alt="Memjar" className="sidebar-logo-small" />
-        <span className="sidebar-logo">Memjar</span>
+        {!collapsed && <span className="sidebar-logo">Memjar</span>}
+        <button
+          className="sidebar-collapse-btn"
+          onClick={onToggleSidebar}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        >
+          {collapsed ? "»" : "«"}
+        </button>
       </div>
 
       <nav className="sidebar-nav">

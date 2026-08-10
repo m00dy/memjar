@@ -6,10 +6,32 @@ import "../../styles/settings.css";
 export default function SettingsView() {
   const { status: ollamaStatus, loading: ollamaLoading, refresh: refreshOllama } = useOllamaStatus();
   const [workspacePath, setWorkspacePath] = useState("");
+  const [newWorkspacePath, setNewWorkspacePath] = useState("");
+  const [switching, setSwitching] = useState(false);
+  const [switchError, setSwitchError] = useState<string | null>(null);
 
   useEffect(() => {
-    api.getWorkspacePath().then(setWorkspacePath).catch(console.error);
+    api.getWorkspacePath().then((p) => {
+      setWorkspacePath(p);
+      setNewWorkspacePath(p);
+    }).catch(console.error);
   }, []);
+
+  const handleSwitchWorkspace = async () => {
+    if (!newWorkspacePath.trim() || switching) return;
+    setSwitching(true);
+    setSwitchError(null);
+    try {
+      await api.setWorkspacePath(newWorkspacePath.trim());
+      // The backend relaunches the app; nothing runs after this line.
+    } catch (err) {
+      setSwitchError(
+        typeof err === "string" ? err : "Failed to switch workspace."
+      );
+      console.error("Workspace switch error:", err);
+      setSwitching(false);
+    }
+  };
 
   return (
     <div>
@@ -23,6 +45,27 @@ export default function SettingsView() {
           <div className="settings-row">
             <label className="settings-label">Current workspace</label>
             <span className="settings-value">{workspacePath}</span>
+          </div>
+          <div className="settings-row">
+            <label className="settings-label">Switch workspace</label>
+            <div className="settings-value" style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+              <input
+                type="text"
+                style={{ flex: 1, minWidth: 0 }}
+                value={newWorkspacePath}
+                onChange={(e) => setNewWorkspacePath(e.target.value)}
+                placeholder="/absolute/path/to/workspace"
+              />
+              <button className="btn-primary" onClick={handleSwitchWorkspace} disabled={switching}>
+                {switching ? "Switching..." : "Switch"}
+              </button>
+            </div>
+            <p className="text-muted" style={{ marginTop: "6px", fontSize: "12px" }}>
+              The app will restart with the new workspace. Existing notes stay where they are.
+            </p>
+            {switchError && (
+              <p className="settings-error">{switchError}</p>
+            )}
           </div>
         </section>
 

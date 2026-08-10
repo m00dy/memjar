@@ -5,13 +5,14 @@ interface TaskListProps {
   tasks: TaskListItem[];
   loading: boolean;
   onTaskToggle: (taskId: string) => void;
-  onNoteClick?: (noteId: string, noteTitle: string) => void;
+  onNoteClick?: (noteId: string, filePath: string) => void;
 }
 
 export default function TaskList({
   tasks,
   loading,
   onTaskToggle,
+  onNoteClick,
 }: TaskListProps) {
   if (loading) {
     return <p className="text-muted">Loading tasks...</p>;
@@ -52,10 +53,26 @@ export default function TaskList({
               {task.due_at && (
                 <span className="task-due">Due: {task.due_at}</span>
               )}
+              {task.scheduled_at && (
+                <span className="task-scheduled">Scheduled: {task.scheduled_at}</span>
+              )}
+              {task.recurrence && (
+                <span className="task-recur">↻ {task.recurrence}</span>
+              )}
               {task.project && (
                 <span className="badge">{task.project}</span>
               )}
-              <span className="task-source">{task.note_title}</span>
+              {onNoteClick ? (
+                <button
+                  className="task-source task-source-link"
+                  onClick={() => onNoteClick(task.note_id, task.file_path)}
+                  title={`Open note: ${task.note_title}`}
+                >
+                  {task.note_title}
+                </button>
+              ) : (
+                <span className="task-source">{task.note_title}</span>
+              )}
             </div>
           </div>
         </div>

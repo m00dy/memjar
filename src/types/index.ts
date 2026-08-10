@@ -29,12 +29,21 @@ export interface TaskListItem {
   id: string;
   note_id: string;
   note_title: string;
+  file_path: string;
   text: string;
   status: string;
   priority: string | null;
   project: string | null;
   due_at: string | null;
   scheduled_at: string | null;
+  recurrence: string | null;
+  tags: string[];
+}
+
+export interface TemplateInfo {
+  file_path: string;
+  title: string;
+  project: string | null;
   tags: string[];
 }
 

@@ -77,11 +77,26 @@ pub fn index_single_file(
     let parsed = parser::parse_markdown(&raw);
     let now = chrono::Utc::now().to_rfc3339();
 
-    let note_id = parsed
-        .frontmatter
-        .id
-        .clone()
-        .unwrap_or_else(|| Uuid::new_v4().to_string());
+    // Notes without a frontmatter `id` must keep a stable identity across
+    // edits: reuse the existing row's id instead of minting a new UUID every
+    // time the file changes (which broke re-indexing and note references).
+    let note_id = parsed.frontmatter.id.clone().or_else(|| {
+        conn.query_row(
+            "SELECT id FROM notes WHERE file_path = ?1",
+            rusqlite::params![rel_path],
+            |row| row.get(0),
+        )
+        .ok()
+    }).unwrap_or_else(|| Uuid::new_v4().to_string());
+
+    // If the same file is now indexed under a different id (e.g. the user
+    // changed the frontmatter id), remove the stale row so the unique
+    // file_path constraint doesn't reject the upsert.
+    conn.execute(
+        "DELETE FROM notes WHERE file_path = ?1 AND id != ?2",
+        rusqlite::params![rel_path, note_id],
+    )
+    .map_err(|e| format!("Failed to clean stale note row: {}", e))?;
 
     let title = parsed
         .frontmatter
@@ -93,13 +108,50 @@ pub fn index_single_file(
     let task_open = parsed.tasks.iter().filter(|t| !t.checked).count() as i64;
     let task_done = parsed.tasks.iter().filter(|t| t.checked).count() as i64;
 
+    // Keep the original creation time when the file has no createdAt
+    // frontmatter field (otherwise every edit would look like a new note).
+    let existing_created_at: Option<String> = conn
+        .query_row(
+            "SELECT created_at FROM notes WHERE file_path = ?1",
+            rusqlite::params![rel_path],
+            |row| row.get(0),
+        )
+        .ok();
+    let created_at = parsed
+        .frontmatter
+        .created_at
+        .clone()
+        .or(existing_created_at)
+        .unwrap_or_else(|| now.clone());
+
+    // The file content changed, so surface it as recently updated even when
+    // the frontmatter carries a stale updatedAt value. Unparseable values are
+    // kept untouched.
+    let updated_at = match parsed.frontmatter.updated_at.clone() {
+        Some(fm_ts) => {
+            let fm_dt = chrono::DateTime::parse_from_rfc3339(&fm_ts).ok();
+            let now_dt = chrono::DateTime::parse_from_rfc3339(&now).ok();
+            match (fm_dt, now_dt) {
+                (Some(fm), Some(n)) => {
+                    if fm >= n {
+                        fm_ts
+                    } else {
+                        now.clone()
+                    }
+                }
+                _ => fm_ts,
+            }
+        }
+        None => now.clone(),
+    };
+
     let note = Note {
         id: note_id.clone(),
         file_path: rel_path.clone(),
         title: title.clone(),
         project: parsed.frontmatter.project.clone(),
-        created_at: parsed.frontmatter.created_at.clone().unwrap_or_else(|| now.clone()),
-        updated_at: parsed.frontmatter.updated_at.clone().unwrap_or_else(|| now.clone()),
+        created_at,
+        updated_at,
         archived: parsed.frontmatter.archived.unwrap_or(false),
         pinned: parsed.frontmatter.pinned.unwrap_or(false),
         content_hash,
@@ -137,9 +189,10 @@ pub fn index_single_file(
                 project: pt.project.clone().or_else(|| parsed.frontmatter.project.clone()),
                 due_at: pt.due.clone().or_else(|| note_due.clone()),
                 scheduled_at: pt.scheduled.clone(),
-                completed_at: None,
+                completed_at: pt.completed_at.clone(),
                 position: i as i64,
-                is_recurring: false,
+                is_recurring: pt.recurrence.is_some(),
+                recurrence: pt.recurrence.clone(),
                 tags: pt.tags.clone().unwrap_or_default(),
             }
         })
@@ -187,4 +240,100 @@ fn compute_hash(content: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(content.as_bytes());
     hex::encode(hasher.finalize())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::params;
+    use std::path::PathBuf;
+
+    fn temp_workspace(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "memjar-indexer-test-{}-{}",
+            tag,
+            Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn created_at_is_preserved_without_frontmatter() {
+        let ws = temp_workspace("created");
+        let db = crate::db::Database::new(&ws).unwrap();
+        let file = ws.join("note.md");
+        std::fs::write(&file, "# One\nhello").unwrap();
+
+        let conn = db.conn.lock().unwrap();
+        index_single_file(&conn, &ws, &file).unwrap();
+        let (id, created1): (String, String) = conn
+            .query_row("SELECT id, created_at FROM notes", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        std::fs::write(&file, "# One\nhello changed").unwrap();
+        index_single_file(&conn, &ws, &file).unwrap();
+
+        let created2: String = conn
+            .query_row("SELECT created_at FROM notes WHERE id = ?1", params![id], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(created1, created2, "created_at must not drift on edits");
+        drop(conn);
+        std::fs::remove_dir_all(&ws).ok();
+    }
+
+    #[test]
+    fn stale_frontmatter_updated_at_is_bumped_on_edit() {
+        let ws = temp_workspace("updated");
+        let db = crate::db::Database::new(&ws).unwrap();
+        let file = ws.join("note.md");
+        std::fs::write(
+            &file,
+            "---\ntitle: T\nupdatedAt: 2020-01-01T00:00:00Z\n---\nold",
+        )
+        .unwrap();
+
+        let conn = db.conn.lock().unwrap();
+        index_single_file(&conn, &ws, &file).unwrap();
+
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        std::fs::write(
+            &file,
+            "---\ntitle: T\nupdatedAt: 2020-01-01T00:00:00Z\n---\nnew content",
+        )
+        .unwrap();
+        index_single_file(&conn, &ws, &file).unwrap();
+
+        let updated: String = conn
+            .query_row("SELECT updated_at FROM notes", [], |r| r.get(0))
+            .unwrap();
+        assert!(
+            updated > "2020-01-01T00:00:00Z".to_string(),
+            "edited notes should surface as recently updated"
+        );
+        drop(conn);
+        std::fs::remove_dir_all(&ws).ok();
+    }
+
+    #[test]
+    fn completed_metadata_is_indexed() {
+        let ws = temp_workspace("completed");
+        let db = crate::db::Database::new(&ws).unwrap();
+        let file = ws.join("note.md");
+        std::fs::write(&file, "- [x] Done\n  completed:: 2026-08-10\n").unwrap();
+
+        let conn = db.conn.lock().unwrap();
+        index_single_file(&conn, &ws, &file).unwrap();
+        let completed: String = conn
+            .query_row("SELECT completed_at FROM tasks", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(completed, "2026-08-10");
+        drop(conn);
+        std::fs::remove_dir_all(&ws).ok();
+    }
 }

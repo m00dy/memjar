@@ -17,10 +17,26 @@
 }
 
 .sidebar.collapsed {
-  width: 0;
-  min-width: 0;
-  border-right: none;
+  width: 52px;
+  min-width: 52px;
   overflow: hidden;
+}
+
+.sidebar.collapsed .sidebar-logo {
+  display: none;
+}
+
+.sidebar.collapsed .nav-section-label {
+  display: none;
+}
+
+.sidebar.collapsed .nav-item span:last-child {
+  display: none;
+}
+
+.sidebar.collapsed .nav-item {
+  justify-content: center;
+  padding: 6px 0;
 }
 
 .sidebar-header {
@@ -40,6 +56,20 @@
 .sidebar-logo-small {
   width: 32px;
   height: 32px;
+}
+
+.sidebar-collapse-btn {
+  margin-left: auto;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--color-text-muted);
+  font-size: 16px;
+  padding: 2px 6px;
+}
+
+.sidebar-collapse-btn:hover {
+  color: var(--color-text);
 }
 
 .sidebar-nav {
